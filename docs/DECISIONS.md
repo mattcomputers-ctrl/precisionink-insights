@@ -386,6 +386,16 @@ Format: date, decision, why. Spec references are to `docs/SPEC-order-readiness.m
       (hours no longer meaningful), and the export reflects the edit
       since export posts the edited JSON.
 
+52. **Customer Billing Email List module (Matt, 2026-12-07):** every
+    bill-to account (Entity.IsBillTo = 1 via the Entities view) with the
+    email addresses on its entity record — Entities.Email holds a
+    semicolon/comma-separated list, split one address per line (mailto
+    links). Accounts with NO email stay on the list with a BLANK email
+    field (Matt: no flag in the field; the header counts the gaps);
+    inactive accounts hidden behind a toggle.
+    Copy-all button yields a deduplicated semicolon list ready for BCC;
+    the export is one row per address. Live CMS (MW pattern), permission
+    billing_emails.view, no grants seeded. Exports audit-logged.
 ## Formerly-open items, now decided
 
 - **Margin Watchdog stays on live CMS queries** (date-range reports over years of

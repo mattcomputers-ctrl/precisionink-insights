@@ -92,6 +92,10 @@ $routes = [
     //  path                                  admin exec prod ship sales ro  none
     ['/',                                      200, 200, 200, 200, 200, 200, 200],
     ['/password',                              200, 200, 200, 200, 200, 200, 200],
+    // Billing emails: live CMS (unreachable here → friendly message, 200);
+    // export redirects back with a flash when CMS is down.
+    ['/billing-emails',                        200, 404, 404, 404, 404, 404, 404],
+    ['/billing-emails/export',                 302, 404, 404, 404, 404, 404, 404],
     ['/margin-watchdog',                       200, 200, 404, 404, 404, 404, 404],
     ['/margin-watchdog/items',                 400, 400, 404, 404, 404, 404, 404],
     ['/margin-watchdog/export',                302, 302, 404, 404, 404, 404, 404],

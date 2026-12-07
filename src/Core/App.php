@@ -6,6 +6,7 @@ namespace PII\Core;
 
 use PII\Middleware\AuthMiddleware;
 use PII\Modules\BatchTickets\BatchTicketsModule;
+use PII\Modules\BillingEmails\BillingEmailsModule;
 use PII\Modules\InventoryBrowser\InventoryBrowserModule;
 use PII\Modules\Items\ItemsModule;
 use PII\Modules\MarginWatchdog\MarginWatchdogModule;
@@ -141,6 +142,7 @@ class App
         $registry->register(new InventoryBrowserModule());
         $registry->register(new ItemsModule());
         $registry->register(new RecipeLookupModule());
+        $registry->register(new BillingEmailsModule());
         $registry->register(new MarginWatchdogModule());
         $registry->register(new SchedulingModule());
         // Future tabs go here:
