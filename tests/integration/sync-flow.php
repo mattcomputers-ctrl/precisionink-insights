@@ -170,6 +170,33 @@ $st = json_decode($admin->get('/api/sync/status')['body'], true);
 ok(($st['state'] ?? '') === 'auto_off', "auto off state, got " . ($st['state'] ?? '?'));
 setting($pdo, 'sync.auto_enabled', '1');
 
+echo "== ghost run (worker killed mid-step)\n";
+// A run stranded in 'running' (worker restarted mid-step, e.g. by an
+// update) must show as a problem, not "Updating…" forever…
+$pdo->exec("DELETE FROM sync_runs");
+$pdo->prepare("INSERT INTO sync_runs (trigger_type, status, started_at, current_step, step_num, step_total)
+               VALUES ('auto', 'running', ?, 'Reading items & minimums', 2, 11)")
+    ->execute([date('Y-m-d H:i:s', time() - 600)]);
+$st = json_decode($admin->get('/api/sync/status')['body'], true);
+ok(($st['state'] ?? '') === 'problem', "ghost run shows 'problem', got " . ($st['state'] ?? '?'));
+ok(str_contains((string) ($st['error'] ?? ''), 'stuck mid-run'), 'ghost run explains itself');
+
+// …and the worker cleans it up when it starts.
+passthru('php ' . escapeshellarg($ROOT . '/bin/sync-worker.php') . ' --once > /tmp/worker2.log 2>&1', $rc2);
+$ghost = $pdo->query("SELECT status, error FROM sync_runs ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+ok(($ghost['status'] ?? '') === 'failed', "worker startup marks the ghost failed, got " . ($ghost['status'] ?? '?'));
+ok(str_contains((string) ($ghost['error'] ?? ''), 'restarted while this update was in progress'),
+    'ghost run error names the restart');
+// A fresh, genuinely active run must NOT be touched by the status check.
+$pdo->exec("DELETE FROM sync_runs");
+$pdo->prepare("INSERT INTO sync_runs (trigger_type, status, started_at, current_step, step_num, step_total)
+               VALUES ('auto', 'running', ?, 'Reading inventory', 3, 11)")
+    ->execute([date('Y-m-d H:i:s', time() - 30)]);
+$st = json_decode($admin->get('/api/sync/status')['body'], true);
+ok(($st['state'] ?? '') === 'syncing', "fresh running run still shows 'syncing', got " . ($st['state'] ?? '?'));
+$pdo->exec("DELETE FROM sync_runs");
+setting($pdo, 'sync.last_success_at', date('Y-m-d H:i:s'));
+
 echo "== admin CMS & Sync page\n";
 $page = $admin->get('/admin/cms');
 ok($page['status'] === 200, 'admin cms page loads');

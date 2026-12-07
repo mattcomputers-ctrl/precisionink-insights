@@ -48,6 +48,22 @@ class SyncStatus
                         . "On the server: sudo systemctl restart insights-sync-worker",
                 ];
             }
+            // A run 'running' far past the sync timeout is a GHOST: the
+            // worker was killed mid-step (an update restarting the service)
+            // and could never finish the row. started_at is written by PHP,
+            // so PHP's clock is the right one to compare against.
+            $limit = SyncSettings::timeoutSeconds() + 90;
+            if ($active['status'] === 'running' && $active['started_at'] !== null
+                && time() - strtotime($active['started_at']) > $limit) {
+                return $base + [
+                    'state'     => 'problem',
+                    'failed_at' => $active['started_at'],
+                    'error'     => 'An update appears stuck mid-run — the background worker was probably '
+                        . 'restarted while it was working (this happens during a software update). '
+                        . 'Previous data was kept. It clears itself when the worker starts; if it '
+                        . "doesn't, on the server: sudo systemctl restart insights-sync-worker",
+                ];
+            }
             $startedBy = $active['trigger_type'] === 'manual'
                 ? (($active['display_name'] ?: $active['username']) ?? 'someone')
                 : 'automatic schedule';

@@ -34,6 +34,33 @@ $log = function (string $msg): void {
 };
 $log('Sync worker started' . ($once ? ' (--once)' : '') . '.');
 
+// A previous worker killed mid-run (typically by an update restarting the
+// service) leaves its run stranded in 'running' — and the status bar would
+// show "step N of M" forever. Clean those up at startup. The named lock
+// guards against failing a run another live worker is actually executing.
+try {
+    $db  = Database::getInstance();
+    $pdo = $db->getPdo();
+    if ((string) $pdo->query("SELECT GET_LOCK('pii_sync_run', 0)")->fetchColumn() === '1') {
+        try {
+            $stale = $pdo->prepare(
+                "UPDATE sync_runs
+                 SET status = 'failed', finished_at = ?,
+                     error = 'The background worker restarted while this update was in progress (this happens during a software update). Nothing was changed — the previous data was kept, and the next update will run on schedule.'
+                 WHERE status = 'running'"
+            );
+            $stale->execute([date('Y-m-d H:i:s')]);
+            if ($stale->rowCount() > 0) {
+                $log("Cleaned up {$stale->rowCount()} run(s) stranded by a worker restart.");
+            }
+        } finally {
+            $pdo->query("SELECT RELEASE_LOCK('pii_sync_run')");
+        }
+    }
+} catch (\Throwable $e) {
+    $log('Startup cleanup skipped: ' . $e->getMessage());
+}
+
 $lastPrune = 0;
 
 while (true) {
