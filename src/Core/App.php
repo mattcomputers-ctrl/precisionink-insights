@@ -7,6 +7,7 @@ namespace PII\Core;
 use PII\Middleware\AuthMiddleware;
 use PII\Modules\BatchTickets\BatchTicketsModule;
 use PII\Modules\BillingEmails\BillingEmailsModule;
+use PII\Modules\ExecutiveDashboard\ExecutiveDashboardModule;
 use PII\Modules\InventoryBrowser\InventoryBrowserModule;
 use PII\Modules\Items\ItemsModule;
 use PII\Modules\MarginWatchdog\MarginWatchdogModule;
@@ -132,6 +133,7 @@ class App
         $registry = new ModuleRegistry();
         // NOTE: NeedToOrder's sync job consumes OrderReadiness's in-run
         // hand-off (SyncContext::share), so it must register AFTER it.
+        $registry->register(new ExecutiveDashboardModule());
         $registry->register(new OrderReadinessModule());
         $registry->register(new NeedToOrderModule());
         $registry->register(new SalesOrdersModule());

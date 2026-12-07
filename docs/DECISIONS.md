@@ -396,6 +396,14 @@ Format: date, decision, why. Spec references are to `docs/SPEC-order-readiness.m
     Copy-all button yields a deduplicated semicolon list ready for BCC;
     the export is one row per address. Live CMS (MW pattern), permission
     billing_emails.view, no grants seeded. Exports audit-logged.
+53. **Executive Dashboard module (Matt, 2026-12-07):** the yesterday
+    summary (revenue, packed cost %, inventory total vs 30-day averages)
+    and the inventory-by-GL-group table moved OFF the home page to
+    /executive with their own exec_dashboard.view permission, so who
+    sees them is assigned per group like any module. This supersedes the
+    interim margin.view gate on the home metrics; Home is a plain tool
+    launcher again. No grants seeded (admins bypass) — the Executives
+    group needs exec_dashboard.view granted to get the metrics back.
 ## Formerly-open items, now decided
 
 - **Margin Watchdog stays on live CMS queries** (date-range reports over years of

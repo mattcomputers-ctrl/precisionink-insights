@@ -96,6 +96,9 @@ $routes = [
     // export redirects back with a flash when CMS is down.
     ['/billing-emails',                        200, 404, 404, 404, 404, 404, 404],
     ['/billing-emails/export',                 302, 404, 404, 404, 404, 404, 404],
+    // Executive dashboard: own permission, no grants seeded → admin only
+    // (CMS unreachable here → the friendly alert on a 200 page).
+    ['/executive',                             200, 404, 404, 404, 404, 404, 404],
     ['/margin-watchdog',                       200, 200, 404, 404, 404, 404, 404],
     ['/margin-watchdog/items',                 400, 400, 404, 404, 404, 404, 404],
     ['/margin-watchdog/export',                302, 302, 404, 404, 404, 404, 404],
@@ -158,12 +161,14 @@ $expectedLanding = [
 /* Dashboard content: [must contain, must NOT contain] */
 $navExpectations = [
     'crawl_admin' => [
-        ['href="/margin-watchdog"', 'href="/scheduling"', 'href="/admin/users"', 'href="/admin/settings"', 'href="/preferences"', 'href="/presets"'],
+        ['href="/margin-watchdog"', 'href="/scheduling"', 'href="/admin/users"', 'href="/admin/settings"', 'href="/preferences"', 'href="/presets"', 'href="/executive"'],
         [],
     ],
     'crawl_exec' => [
-        ['href="/margin-watchdog"', 'href="/scheduling"', 'href="/preferences"', 'href="/presets"', 'CMS unavailable'],
-        ['href="/admin/users"', 'href="/admin/settings"', 'href="/admin/audit-log"'],
+        // Metrics moved to /executive (own permission, no grants seeded):
+        // the home page is a plain launcher with no CMS alert for anyone.
+        ['href="/margin-watchdog"', 'href="/scheduling"', 'href="/preferences"', 'href="/presets"'],
+        ['href="/admin/users"', 'href="/admin/settings"', 'href="/admin/audit-log"', 'CMS unavailable', 'href="/executive"'],
     ],
     'crawl_prod' => [
         ['href="/scheduling"', 'href="/orders"'],
