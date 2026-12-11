@@ -134,6 +134,13 @@ ok(!str_contains($page['body'], 'SOLO'), 'unchanged item hidden by default');
 $page = $a->get('/inventory-variation?base=2026-12-01&comp=2026-12-10&all=1');
 ok(str_contains($page['body'], 'SOLO'), 'include-unchanged toggle shows it');
 
+// Counts-only flag needs live CMS (unreachable here): degrade to the
+// friendly alert, never a crash.
+$page = $a->get('/inventory-variation?base=2026-12-01&comp=2026-12-10&counts=1');
+ok($page['status'] === 200 && (str_contains($page['body'], 'CMS') || str_contains($page['body'], 'alert')),
+    'counts-only without CMS degrades gracefully');
+ok(str_contains($page['body'], 'name="counts" value="1" checked'), 'counts flag round-trips on the form');
+
 $csv = $a->get('/inventory-variation/export?base=2026-12-01&comp=2026-12-10&format=csv');
 ok($csv['status'] === 200 && str_contains($csv['body'], 'Rolled-up items') && str_contains($csv['body'], 'E1000-50'),
     'export is one row per master item, naming what rolled in');

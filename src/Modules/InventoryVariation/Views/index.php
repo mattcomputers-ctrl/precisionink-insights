@@ -3,11 +3,13 @@
  * Inventory Variation — per-item change between two dates, packs rolled
  * into their master item. One row per item; click a column to sort.
  * @var ?string $base  @var ?string $comp  @var string $q  @var bool $changedOnly
+ * @var bool $countsOnly  physical-count adjustments only in the change columns
  * @var array $rows  @var list<string> $fetched  @var array $cached  @var ?string $error
  */
 $haveResult = $base !== null && $comp !== null && $error === null;
 $totBaseV = array_sum(array_column($rows, 'base_value'));
 $totCompV = array_sum(array_column($rows, 'comp_value'));
+$totDelta = array_sum(array_column($rows, 'dvalue'));
 ?>
 <div class="card">
     <div class="toolbar">
@@ -30,9 +32,14 @@ $totCompV = array_sum(array_column($rows, 'comp_value'));
             <input type="checkbox" name="all" value="1" <?= $changedOnly ? '' : 'checked' ?>>
             Include unchanged items
         </label>
+        <label style="display:inline-flex;gap:0.35rem;align-items:center;cursor:pointer;font-size:0.9rem;padding-bottom:0.45rem;"
+               title="The change columns show ONLY physical-count adjustments — value moved by production, sales or receipts is excluded">
+            <input type="checkbox" name="counts" value="1" <?= $countsOnly ? 'checked' : '' ?>>
+            Count adjustments only
+        </label>
         <button type="submit" class="btn btn-primary" data-busy-label="Fetching from CMS — about a minute…">Compare</button>
         <?php if ($haveResult && user_can('export')): ?>
-            <a href="<?= e('/inventory-variation/export?' . http_build_query(array_filter(['base' => $base, 'comp' => $comp, 'q' => $q, 'all' => $changedOnly ? '' : '1'], fn($v) => $v !== '' && $v !== null))) ?>"
+            <a href="<?= e('/inventory-variation/export?' . http_build_query(array_filter(['base' => $base, 'comp' => $comp, 'q' => $q, 'all' => $changedOnly ? '' : '1', 'counts' => $countsOnly ? '1' : ''], fn($v) => $v !== '' && $v !== null))) ?>"
                class="btn" data-export="1">⬇ Excel</a>
         <?php endif; ?>
     </form>
@@ -58,10 +65,18 @@ $totCompV = array_sum(array_column($rows, 'comp_value'));
     <?php elseif ($rows === []): ?>
         <div class="empty-state"><span class="empty-icon">✅</span><?= $changedOnly ? 'No item changed between those dates' : 'Nothing matches' ?><?= $q !== '' ? ' with that filter' : '' ?>.</div>
     <?php else: ?>
+    <?php if ($countsOnly): ?>
+        <div class="alert alert-info">
+            Change columns show <strong>physical-count adjustments only</strong> (dated after
+            <?= e(fmt_date($base)) ?> through <?= e(fmt_date($comp)) ?>) — value moved by
+            production, sales or receipts is excluded. The per-date columns still show the full position.
+        </div>
+    <?php endif; ?>
     <div class="card-subtitle" style="margin-bottom:0.5rem;">
         <?= count($rows) ?> item<?= count($rows) === 1 ? '' : 's' ?> ·
         total value <?= fmt_money($totBaseV, 0) ?> → <?= fmt_money($totCompV, 0) ?>
-        (<span class="<?= $totCompV - $totBaseV < 0 ? 'text-warn' : 'text-good' ?>"><?= ($totCompV - $totBaseV >= 0 ? '+' : '') . fmt_money($totCompV - $totBaseV, 0) ?></span>)
+        · <?= $countsOnly ? 'count adjustments total' : 'change' ?>:
+        <span class="<?= $totDelta < 0 ? 'text-warn' : 'text-good' ?>"><?= ($totDelta >= 0 ? '+' : '') . fmt_money($totDelta, 0) ?></span>
         · click a column header to sort
     </div>
     <div class="table-scroll">
@@ -75,8 +90,8 @@ $totCompV = array_sum(array_column($rows, 'comp_value'));
                     <th class="iv-sort text-right" data-k="n">Value <?= e(fmt_date($base)) ?></th>
                     <th class="iv-sort text-right" data-k="n">Qty <?= e(fmt_date($comp)) ?></th>
                     <th class="iv-sort text-right" data-k="n">Value <?= e(fmt_date($comp)) ?></th>
-                    <th class="iv-sort text-right" data-k="n">Qty change</th>
-                    <th class="iv-sort text-right" data-k="n">Value change</th>
+                    <th class="iv-sort text-right" data-k="n"><?= $countsOnly ? 'Count qty adj' : 'Qty change' ?></th>
+                    <th class="iv-sort text-right" data-k="n"><?= $countsOnly ? 'Count value adj' : 'Value change' ?></th>
                 </tr>
             </thead>
             <tbody>

@@ -25,6 +25,7 @@ class InventoryVariationController
         [$base, $comp] = $this->dates();
         $q = trim((string) ($_GET['q'] ?? ''));
         $changedOnly = ($_GET['all'] ?? '') !== '1';
+        $countsOnly = ($_GET['counts'] ?? '') === '1';
         $error = null;
         $rows = [];
         $fetched = [];
@@ -36,7 +37,7 @@ class InventoryVariationController
                         $fetched[] = $d;
                     }
                 }
-                $rows = $this->compare($base, $comp, $q, $changedOnly);
+                $rows = $this->compare($base, $comp, $q, $changedOnly, $countsOnly);
             } catch (CMSUnavailableException $e) {
                 $error = $e->friendlyMessage();
             } catch (\Throwable $e) {
@@ -50,6 +51,7 @@ class InventoryVariationController
             'comp'        => $comp,
             'q'           => $q,
             'changedOnly' => $changedOnly,
+            'countsOnly'  => $countsOnly,
             'rows'        => $rows,
             'fetched'     => $fetched,
             'cached'      => $this->cachedDates(),
@@ -65,10 +67,11 @@ class InventoryVariationController
             $_SESSION['_flash']['error'] = 'Pick both dates first.';
             back();
         }
+        $countsOnly = ($_GET['counts'] ?? '') === '1';
         try {
             $this->ensureSnapshot($base);
             $this->ensureSnapshot($comp);
-            $rows = $this->compare($base, $comp, trim((string) ($_GET['q'] ?? '')), ($_GET['all'] ?? '') !== '1');
+            $rows = $this->compare($base, $comp, trim((string) ($_GET['q'] ?? '')), ($_GET['all'] ?? '') !== '1', $countsOnly);
         } catch (\Throwable $e) {
             $_SESSION['_flash']['error'] = $e instanceof CMSUnavailableException
                 ? $e->friendlyMessage() : 'CMS query failed: ' . $e->getMessage();
@@ -90,10 +93,11 @@ class InventoryVariationController
             'details' => json_encode(['base' => $base, 'comp' => $comp, 'rows' => count($out)]),
             'ip_address' => $_SERVER['REMOTE_ADDR'] ?? null,
         ]);
-        ListExporter::stream('Inventory variation ' . $base . ' vs ' . $comp,
+        $deltaLabel = $countsOnly ? ' (count adjustments only)' : '';
+        ListExporter::stream('Inventory variation ' . $base . ' vs ' . $comp . $deltaLabel,
             ['Item', 'Description', 'Unit', 'GL group', 'Rolled-up items',
              'Qty ' . $base, 'Value ' . $base, 'Qty ' . $comp, 'Value ' . $comp,
-             'Qty change', 'Value change'],
+             'Qty change' . $deltaLabel, 'Value change' . $deltaLabel],
             $out, ($_GET['format'] ?? 'xlsx') === 'csv' ? 'csv' : 'xlsx');
     }
 
@@ -145,21 +149,8 @@ class InventoryVariationController
             throw new \RuntimeException("CMS has no inventory data for {$date}.");
         }
 
-        // Pack → master: the bulk its recipe packages (the one UI line that
-        // itself has a recipe; containers don't). Resolved now so the
-        // comparison never needs CMS again.
-        $master = [];
-        foreach ($cms->fetchAll("
-            SELECT Pack, Master FROM (
-                SELECT p.ItemCode AS Pack, b.ItemCode AS Master,
-                       ROW_NUMBER() OVER (PARTITION BY p.ItemCode ORDER BY rd.QtyReqd DESC) AS rn
-                FROM CMS.dbo.Item p
-                JOIN CMS.dbo.RecipeDetail rd ON rd.Recipe = p.CostingRecipe AND rd.Context = 'UI'
-                JOIN CMS.dbo.Item b ON b.Item = rd.Item AND b.CostingRecipe IS NOT NULL
-                WHERE p.Context = 'PP' AND p.ReplacedBy IS NULL
-            ) m WHERE rn = 1") as $r) {
-            $master[(string) $r['Pack']] = (string) $r['Master'];
-        }
+        // Pack → master, resolved now so the comparison never needs CMS again.
+        $master = $this->masterMap();
 
         $db->beginTransaction();
         try {
@@ -193,12 +184,73 @@ class InventoryVariationController
     }
 
     /**
+     * Pack → master: the bulk its recipe packages (the one UI line that
+     * itself has a recipe; containers don't).
+     *
+     * @return array<string,string> pack item code => master item code
+     */
+    private function masterMap(): array
+    {
+        $master = [];
+        foreach (CMSDatabase::getInstance()->fetchAll("
+            SELECT Pack, Master FROM (
+                SELECT p.ItemCode AS Pack, b.ItemCode AS Master,
+                       ROW_NUMBER() OVER (PARTITION BY p.ItemCode ORDER BY rd.QtyReqd DESC) AS rn
+                FROM CMS.dbo.Item p
+                JOIN CMS.dbo.RecipeDetail rd ON rd.Recipe = p.CostingRecipe AND rd.Context = 'UI'
+                JOIN CMS.dbo.Item b ON b.Item = rd.Item AND b.CostingRecipe IS NOT NULL
+                WHERE p.Context = 'PP' AND p.ReplacedBy IS NULL
+            ) m WHERE rn = 1") as $r) {
+            $master[(string) $r['Pack']] = (string) $r['Master'];
+        }
+        return $master;
+    }
+
+    /**
+     * COUNT-adjustment movements per MASTER item, dated after $base
+     * through $comp (Matt, 2026-12-11: ignore value changes from making
+     * and selling — physical-count corrections only). Live CMS.
+     *
+     * @return array<string,array{qty:float,value:float,items:array<string,true>}>
+     */
+    private function countAdjustments(string $base, string $comp): array
+    {
+        $rows = CMSDatabase::getInstance()->fetchAll("
+            SELECT i.ItemCode, SUM(d.Qty) AS Qty, SUM(d.Value) AS Value
+            FROM CMS.dbo.InvMovement m
+            JOIN CMS.dbo.InvMovementDtl d ON d.InvMovement = m.InvMovement
+            JOIN CMS.dbo.ChangeSet cs ON cs.ChangeSet = m.ChangeSet
+            JOIN CMS.dbo.Item i ON i.Item = m.Item
+            WHERE m.Context = 'COUNT'
+              AND cs.ChangeDate >= DATEADD(DAY, 1, ?)
+              AND cs.ChangeDate <  DATEADD(DAY, 1, ?)
+            GROUP BY i.ItemCode", [$base, $comp]);
+
+        $map = $this->masterMap();
+        $out = [];
+        foreach ($rows as $r) {
+            $code = (string) $r['ItemCode'];
+            $m = $map[$code] ?? $code;
+            $out[$m] ??= ['qty' => 0.0, 'value' => 0.0, 'items' => []];
+            $out[$m]['qty']   += (float) $r['Qty'];
+            $out[$m]['value'] += (float) $r['Value'];
+            if ($code !== $m) {
+                $out[$m]['items'][$code] = true;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * One row per MASTER item from the local cache: qty + value at each
-     * date, the change, and which pack codes were rolled in.
+     * date, the change, and which pack codes were rolled in. With
+     * $countsOnly the change columns carry ONLY the physical-count
+     * adjustments in the window — production, sales and receipts are
+     * invisible to them.
      *
      * @return list<array<string,mixed>> sorted by |value change| desc
      */
-    private function compare(string $base, string $comp, string $q, bool $changedOnly): array
+    private function compare(string $base, string $comp, string $q, bool $changedOnly, bool $countsOnly = false): array
     {
         $db = Database::getInstance();
         $groups = [];
@@ -234,10 +286,32 @@ class InventoryVariationController
             }
         }
 
+        // Counts-only: the change columns become the sum of COUNT movements
+        // in the window; items counted but absent from both snapshots (e.g.
+        // zero before and after) still get a row.
+        $adj = $countsOnly ? $this->countAdjustments($base, $comp) : null;
+        if ($adj !== null) {
+            foreach ($adj as $m => $a) {
+                if (!isset($groups[$m])) {
+                    $groups[$m] = [
+                        'master' => $m, 'description' => '', 'unit' => '', 'gl_group' => '',
+                        'packs' => $a['items'], 'base_qty' => 0.0, 'base_value' => 0.0,
+                        'comp_qty' => 0.0, 'comp_value' => 0.0, 'master_desc_seen' => false,
+                    ];
+                }
+            }
+        }
+
         $rows = [];
         foreach ($groups as $g) {
-            $g['dqty']   = round($g['comp_qty'] - $g['base_qty'], 4);
-            $g['dvalue'] = round($g['comp_value'] - $g['base_value'], 2);
+            if ($adj !== null) {
+                $a = $adj[$g['master']] ?? null;
+                $g['dqty']   = round($a['qty'] ?? 0.0, 4);
+                $g['dvalue'] = round($a['value'] ?? 0.0, 2);
+            } else {
+                $g['dqty']   = round($g['comp_qty'] - $g['base_qty'], 4);
+                $g['dvalue'] = round($g['comp_value'] - $g['base_value'], 2);
+            }
             $g['packs']  = implode(', ', array_keys($g['packs']));
             if ($changedOnly && abs($g['dqty']) < 1e-9 && abs($g['dvalue']) < 0.005) {
                 continue;

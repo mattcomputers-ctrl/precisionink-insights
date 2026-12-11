@@ -417,6 +417,13 @@ Format: date, decision, why. Spec references are to `docs/SPEC-order-readiness.m
     line, changed-only toggle (default on), filter, one-row-per-item
     Excel/CSV export. Permission inventory_variation.view, no grants
     seeded. Fetches and exports audit-logged.
+    COUNTS-ONLY FLAG (Matt, 2026-12-11): with it, the change columns sum
+    ONLY InvMovement Context='COUNT' movements (InvMovementDtl Qty/Value,
+    dated via ChangeSet.ChangeDate, window = days after base through
+    comp), rolled up by the same pack→master map — so making/selling in
+    between is invisible to the deltas. The per-date position columns
+    stay full. Needs live CMS (fast query); items counted but zero at
+    both dates still get a row.
 ## Formerly-open items, now decided
 
 - **Margin Watchdog stays on live CMS queries** (date-range reports over years of
