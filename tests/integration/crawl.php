@@ -116,6 +116,8 @@ $routes = [
     ['/orders/notes',                          200, 200, 200, 200, 200, 200, 404],
     ['/orders/export/orders?format=csv',       200, 200, 200, 200, 200, 404, 404],
     ['/inventory',                             200, 404, 404, 404, 404, 404, 404],
+    ['/inventory-variation',                   200, 404, 404, 404, 404, 404, 404],
+    ['/inventory-variation/export',            302, 404, 404, 404, 404, 404, 404],
     ['/inventory/export',                      200, 404, 404, 404, 404, 404, 404],
     ['/need-to-order',                         200, 404, 404, 404, 404, 404, 404],
     ['/need-to-order/export',                  200, 404, 404, 404, 404, 404, 404],

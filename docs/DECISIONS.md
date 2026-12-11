@@ -404,6 +404,19 @@ Format: date, decision, why. Spec references are to `docs/SPEC-order-readiness.m
     interim margin.view gate on the home metrics; Home is a plain tool
     launcher again. No grants seeded (admins bypass) — the Executives
     group needs exec_dashboard.view granted to get the metrics back.
+54. **Inventory Variation module (Matt, 2026-12-11, after the physical
+    inventory):** per-item inventory compared between a before and an
+    after date — one row per MASTER item, packs rolled into the bulk
+    their recipe packages (resolved at fetch time; anything without a
+    pack recipe is its own master). Each date is fetched ONCE from the
+    CMS GetInventoryAtDate TVF (~45 s), summed per item (Qty>0 or
+    value<>0) and cached in inv_var_snapshots, so comparisons run purely
+    local and instantly; cached dates are offered as clickable chips.
+    Columns: qty + actual-cost value at each date, plus qty/value change;
+    default sort |value change| desc, client-side column sorting, totals
+    line, changed-only toggle (default on), filter, one-row-per-item
+    Excel/CSV export. Permission inventory_variation.view, no grants
+    seeded. Fetches and exports audit-logged.
 ## Formerly-open items, now decided
 
 - **Margin Watchdog stays on live CMS queries** (date-range reports over years of

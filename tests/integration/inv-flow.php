@@ -114,6 +114,31 @@ ok(str_contains($page['body'], 'SR9020'), 'second vendor code listed');
 $hit = $a->get('/inventory?q=EM2387');
 ok(str_contains($hit['body'], 'SOC0403'), 'admin can search by vendor code');
 
+echo "== inventory variation (before/after, packs rolled up)\n";
+$pdo->exec("DELETE FROM inv_var_snapshots");
+$pdo->exec("INSERT INTO inv_var_snapshots (snapshot_date, item_code, master_code, description, gl_group, unit, qty, value) VALUES
+    ('2026-12-01', 'E1000',    'E1000', 'TEST BULK INK', 'Finished Goods', 'lb', 100, 1000),
+    ('2026-12-01', 'E1000-50', 'E1000', 'TEST PACKED INK', 'Finished Goods', 'lb', 50, 600),
+    ('2026-12-01', 'SOLO',     'SOLO',  'TEST UNCHANGED RAW', 'Raw Material', 'lb', 10, 50),
+    ('2026-12-10', 'E1000',    'E1000', 'TEST BULK INK', 'Finished Goods', 'lb', 80, 800),
+    ('2026-12-10', 'E1000-50', 'E1000', 'TEST PACKED INK', 'Finished Goods', 'lb', 70, 840),
+    ('2026-12-10', 'SOLO',     'SOLO',  'TEST UNCHANGED RAW', 'Raw Material', 'lb', 10, 50)");
+
+$page = $a->get('/inventory-variation?base=2026-12-01&comp=2026-12-10');
+ok($page['status'] === 200 && str_contains($page['body'], 'E1000'), 'variation page compares cached dates (no CMS needed)');
+ok(!str_contains($page['body'], 'E1000-50</strong>') && str_contains($page['body'], '+ packs'),
+    'pack rolls into the master item as ONE row');
+ok(str_contains($page['body'], '1,600') && str_contains($page['body'], '1,640'),
+    'rolled-up values at both dates (1600 -> 1640)');
+ok(!str_contains($page['body'], 'SOLO'), 'unchanged item hidden by default');
+$page = $a->get('/inventory-variation?base=2026-12-01&comp=2026-12-10&all=1');
+ok(str_contains($page['body'], 'SOLO'), 'include-unchanged toggle shows it');
+
+$csv = $a->get('/inventory-variation/export?base=2026-12-01&comp=2026-12-10&format=csv');
+ok($csv['status'] === 200 && str_contains($csv['body'], 'Rolled-up items') && str_contains($csv['body'], 'E1000-50'),
+    'export is one row per master item, naming what rolled in');
+$pdo->exec("DELETE FROM inv_var_snapshots");
+
 /* cleanup */
 $pdo->exec("DELETE FROM users WHERE username LIKE 'invf\\_%'");
 $pdo->exec("DELETE FROM permission_groups WHERE name = 'InvTest'");

@@ -9,6 +9,7 @@ use PII\Modules\BatchTickets\BatchTicketsModule;
 use PII\Modules\BillingEmails\BillingEmailsModule;
 use PII\Modules\ExecutiveDashboard\ExecutiveDashboardModule;
 use PII\Modules\InventoryBrowser\InventoryBrowserModule;
+use PII\Modules\InventoryVariation\InventoryVariationModule;
 use PII\Modules\Items\ItemsModule;
 use PII\Modules\MarginWatchdog\MarginWatchdogModule;
 use PII\Modules\NeedToOrder\NeedToOrderModule;
@@ -142,6 +143,7 @@ class App
         $registry->register(new BatchTicketsModule());
         $registry->register(new QcModule());
         $registry->register(new InventoryBrowserModule());
+        $registry->register(new InventoryVariationModule());
         $registry->register(new ItemsModule());
         $registry->register(new RecipeLookupModule());
         $registry->register(new BillingEmailsModule());
